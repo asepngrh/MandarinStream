@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MandarinStream - Nonton Drama China</title>
+    <meta name="description" content="Nonton Drama China Sub Indo Gratis">
+    
+    <!-- 1. TAILWIND CSS (Untuk Styling) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 2. IMPORT MAP (Agar browser tahu di mana mencari React & Ikon) -->
+    <script type="importmap">
+    {
+        "imports": {
+            "react": "https://esm.sh/react@18.2.0",
+            "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+            "lucide-react": "https://esm.sh/lucide-react@0.263.1"
+        }
+    }
+    </script>
+
+    <!-- 3. BABEL (Agar browser bisa membaca kode JSX React) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- CSS Tambahan untuk Scrollbar & Animasi -->
+    <style>
+        body { background-color: #0f0f0f; color: #f3f4f6; }
+        
+        /* Custom Scrollbar */
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #1a1a1a; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #dc2626; }
+
+        /* Animations */
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .animate-fade-in { animation: fadeIn 0.6s ease-out; }
+        
+        @keyframes slideDown { from { transform: translateY(-10px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .animate-slide-down { animation: slideDown 0.3s ease-out; }
+    </style>
+</head>
+<body>
+    <!-- Container Utama Aplikasi -->
+    <div id="root"></div>
+
+    <!-- KODE APLIKASI REACT -->
+    <script type="text/babel" data-type="module">
+        import React, { useState, useEffect, useRef } from 'react';
+        import { createRoot } from 'react-dom/client';
+        import { Play, Search, ChevronLeft, Film, MonitorPlay, Star, Menu, X, RefreshCw, AlertCircle, Bug, Filter, Flame, Compass, Tv, Globe, ShieldCheck } from 'lucide-react';
+
+        /**
+         * ==================================================================================
+         * KONFIGURASI API & CONSTANTS
+         * ==================================================================================
+         */
+        const API_CONFIG = {
+            baseUrl: "https://restxdb.onrender.com/api",
+
+            urls: {
+                forYou: () => `/foryou/1?lang=in`,
+                newRelease: (page = 1) => `/new/${page}?lang=in&pageSize=12`,
+                rank: () => `/rank/1?lang=in`,
+                classify: (page = 1, genre = '1357', sort = '1') => `/classify?lang=in&pageNo=${page}&genre=${genre}&sort=${sort}`,
+                search: (keyword) => `/search/${encodeURIComponent(keyword)}/1?lang=in`,
+                suggest: (keyword) => `/suggest/${encodeURIComponent(keyword)}?lang=in`,
+                chapters: (bookId) => `/chapters/${bookId}?lang=in`,
+                streamGet: (bookId, chapterIndex) => `/watch/${bookId}/${chapterIndex}?lang=in&source=search_result`,
+                streamPost: () => `/watch/player?lang=in`
+            },
+
+            mapDrama: (item) => ({
+                id: item.bookId || item.id || item.dramaId,
+                title: item.bookName || item.title || item.name || "Tanpa Judul",
+                image: item.cover || item.image || "https://placehold.co/300x450/222/FFF?text=No+Image",
+                rating: item.score || item.rating || "N/A",
+                category: item.classify || item.tag || "Drama",
+                synopsis: item.intro || item.description || item.content || "Sinopsis belum tersedia.",
+                year: item.year || "2024"
+            }),
+
+            mapEpisode: (item, index) => ({
+                id: item.chapterId || `ep-${index}`, 
+                title: item.chapterName || `Episode ${index + 1}`,
+                index: index 
+            })
+        };
+
+        const extractArray = (data) => {
+            if (!data) return [];
+            if (Array.isArray(data)) return data;
+            if (data.data && Array.isArray(data.data)) return data.data;
+            if (data.list && Array.isArray(data.list)) return data.list;
+            if (data.result && Array.isArray(data.result)) return data.result;
+            if (data.chapters && Array.isArray(data.chapters)) return data.chapters;
+            if (data.data && data.data.list && Array.isArray(data.data.list)) return data.data.list;
+            return [];
+        };
+
+        /**
+         * COMPONENT: Advanced Video Player
+         */
+        const VideoPlayer = ({ url, poster, title }) => {
+            const videoRef = useRef(null);
+            const [error, setError] = useState(false);
+            const [useIframe, setUseIframe] = useState(false);
+
+            useEffect(() => {
+                if (url && (url.includes('embed') || !url.match(/\.(mp4|m3u8|webm)/i))) {
+                    // Logic deteksi iframe
+                }
+                setUseIframe(false);
+                setError(false);
+            }, [url]);
+
+            useEffect(() => {
+                if (useIframe) return;
+
+                const loadHls = async () => {
+                    if (url && url.includes('.m3u8')) {
+                        if (videoRef.current && videoRef.current.canPlayType('application/vnd.apple.mpegurl')) {
+                            videoRef.current.src = url;
+                            return;
+                        }
+
+                        if (window.Hls) {
+                            initHls();
+                        } else {
+                            const script = document.createElement('script');
+                            script.src = "https://cdn.jsdelivr.net/npm/hls.js@latest";
+                            script.onload = initHls;
+                            document.body.appendChild(script);
+                        }
+                    } else if (videoRef.current) {
+                        videoRef.current.src = url;
+                    }
+                };
+
+                const initHls = () => {
+                    if (window.Hls && window.Hls.isSupported() && videoRef.current) {
+                        const hls = new window.Hls();
+                        hls.loadSource(url);
+                        hls.attachMedia(videoRef.current);
+                    }
+                };
+
+                loadHls();
+            }, [url, useIframe]);
+
+            if (error || useIframe) {
+                return (
+                    <div className="w-full h-full bg-black relative">
+                        <iframe 
+                            src={url} 
+                            className="w-full h-full border-0" 
+                            allowFullScreen 
+                            allow="autoplay; encrypted-media"
+                            title={title}
+                        />
+                        <div className="absolute top-2 right-2">
+                            <button 
+                                onClick={() => { setUseIframe(false); setError(false); }}
+                                className="bg-red-600 text-white text-xs px-2 py-1 rounded shadow hover:bg-red-700"
+                            >
+                                Coba Player Native
+                            </button>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="w-full h-full bg-black relative group">
+                    <video
+                        ref={videoRef}
+                        controls
+                        autoPlay
+                        poster={poster}
+                        className="w-full h-full"
+                        onError={() => setError(true)}
+                    />
+                    <div className="absolute bottom-16 right-4 opacity-0 group-hover:opacity-100 transition">
+                        <button 
+                            onClick={() => setUseIframe(true)}
+                            className="bg-gray-800/80 hover:bg-red-600 text-white text-xs px-3 py-1.5 rounded-full backdrop-blur-sm border border-gray-600"
+                        >
+                            Masalah Pemutaran? Ganti Mode
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- APP UTAMA ---
+        function CDramaApp() {
+            const [view, setView] = useState('home');
+            const [homeData, setHomeData] = useState({ forYou: [], rank: [], new: [] });
+            const [browseData, setBrowseData] = useState([]);
+            const [searchResults, setSearchResults] = useState([]);
+            const [suggestions, setSuggestions] = useState([]);
+            
+            const [selectedDrama, setSelectedDrama] = useState(null);
+            const [episodes, setEpisodes] = useState([]); 
+            const [currentEpisode, setCurrentEpisode] = useState(null);
+            const [streamUrl, setStreamUrl] = useState(null); 
+            
+            const [searchQuery, setSearchQuery] = useState('');
+            const [loading, setLoading] = useState(false);
+            const [error, setError] = useState(null);
+            const [isMenuOpen, setIsMenuOpen] = useState(false);
+            const [browseFilter, setBrowseFilter] = useState({ genre: '1357', sort: '1', page: 1 });
+            const [connectionType, setConnectionType] = useState("Direct");
+
+            const mainRef = useRef(null);
+            const searchTimeout = useRef(null);
+
+            const scrollToTop = () => {
+                window.scrollTo(0, 0);
+            };
+
+            const safeFetch = async (url, options = {}) => {
+                try {
+                    const res = await fetch(url, { ...options });
+                    if (!res.ok) throw new Error(`HTTP Error: ${res.status}`);
+                    const data = await res.json();
+                    setConnectionType("Direct");
+                    return data;
+                } catch (err) {
+                    console.warn(`Direct fetch failed for ${url}, trying Proxy...`, err);
+                    try {
+                        const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`;
+                        const resProxy = await fetch(proxyUrl);
+                        if (!resProxy.ok) throw new Error("Proxy Error");
+                        const proxyData = await resProxy.json();
+                        const actualData = JSON.parse(proxyData.contents);
+                        setConnectionType("Proxy (Backup)");
+                        return actualData;
+                    } catch (proxyErr) {
+                        console.error("Proxy fetch also failed:", proxyErr);
+                        throw proxyErr; 
+                    }
+                }
+            };
+
+            const fetchHomeData = async () => {
+                setLoading(true);
+                setError(null);
+                try {
+                    const results = await Promise.allSettled([
+                        safeFetch(`${API_CONFIG.baseUrl}${API_CONFIG.urls.forYou()}`),
+                        safeFetch(`${API_CONFIG.baseUrl}${API_CONFIG.urls.rank()}`),
+                        safeFetch(`${API_CONFIG.baseUrl}${API_CONFIG.urls.newRelease()}`)
+                    ]);
+
+                    const dataForYou = results[0].status === 'fulfilled' ? extractArray(results[0].value) : [];
+                    const dataRank = results[1].status === 'fulfilled' ? extractArray(results[1].value) : [];
+                    const dataNew = results[2].status === 'fulfilled' ? extractArray(results[2].value) : [];
+
+                    setHomeData({
+                        forYou: dataForYou.map(API_CONFIG.mapDrama),
+                        rank: dataRank.map(API_CONFIG.mapDrama),
+                        new: dataNew.map(API_CONFIG.mapDrama)
+                    });
+                    
+                    if (dataForYou.length === 0 && dataRank.length === 0) throw new Error("Data kosong.");
+                } catch (err) {
+                    setError("Gagal memuat halaman utama. Silakan refresh.");
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const fetchBrowseData = async () => {
+                setLoading(true);
+                try {
+                    const url = `${API_CONFIG.baseUrl}${API_CONFIG.urls.classify(browseFilter.page, browseFilter.genre, browseFilter.sort)}`;
+                    const data = await safeFetch(url);
+                    setBrowseData(extractArray(data).map(API_CONFIG.mapDrama));
+                } catch (err) {
+                    setError("Gagal memuat data jelajah.");
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const handleSearchInput = (e) => {
+                const val = e.target.value;
+                setSearchQuery(val);
+                if (searchTimeout.current) clearTimeout(searchTimeout.current);
+                
+                if (val.trim().length > 2) {
+                    searchTimeout.current = setTimeout(async () => {
+                        try {
+                            const url = `${API_CONFIG.baseUrl}${API_CONFIG.urls.suggest(val)}`;
+                            const data = await safeFetch(url);
+                            setSuggestions(extractArray(data).slice(0, 5));
+                        } catch (err) { }
+                    }, 500);
+                } else {
+                    setSuggestions([]);
+                }
+            };
+
+            const doSearch = async (e) => {
+                e.preventDefault();
+                if (!searchQuery.trim()) return;
+                setSuggestions([]);
+                setLoading(true);
+                setView('searchResult');
+                try {
+                    const url = `${API_CONFIG.baseUrl}${API_CONFIG.urls.search(searchQuery)}`;
+                    const data = await safeFetch(url);
+                    setSearchResults(extractArray(data).map(API_CONFIG.mapDrama));
+                } catch (err) {
+                    setError("Pencarian gagal.");
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const openDramaDetail = async (drama) => {
+                setSelectedDrama(drama);
+                setEpisodes([]); 
+                setView('detail');
+                scrollToTop();
+                setLoading(true);
+                setSuggestions([]);
+
+                try {
+                    const url = `${API_CONFIG.baseUrl}${API_CONFIG.urls.chapters(drama.id)}`;
+                    const data = await safeFetch(url);
+                    if (data.bookName || data.intro) {
+                        setSelectedDrama(prev => ({
+                            ...prev,
+                            synopsis: data.intro || data.description || prev.synopsis,
+                            title: data.bookName || prev.title,
+                            category: data.classify || prev.category
+                        }));
+                    }
+                    const rawChapters = extractArray(data);
+                    setEpisodes(rawChapters.map(API_CONFIG.mapEpisode));
+                } catch (err) {
+                    console.error("Detail Fetch Error:", err);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const playEpisode = async (episode) => {
+                setCurrentEpisode(episode);
+                setStreamUrl(null);
+                setView('player');
+                scrollToTop();
+                setLoading(true);
+
+                let finalUrl = "";
+                try {
+                    const urlGet = `${API_CONFIG.baseUrl}${API_CONFIG.urls.streamGet(selectedDrama.id, episode.index)}`;
+                    try {
+                        const dataGet = await safeFetch(urlGet);
+                        finalUrl = dataGet.url || dataGet.streamUrl || dataGet.data;
+                    } catch (e) { }
+
+                    if (!finalUrl) {
+                        const urlPost = `${API_CONFIG.baseUrl}${API_CONFIG.urls.streamPost()}`;
+                        try {
+                            const resPost = await fetch(urlPost, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ bookId: selectedDrama.id, chapterIndex: episode.index, lang: "in" })
+                            });
+                            if (resPost.ok) {
+                            const dataPost = await resPost.json();
+                            finalUrl = dataPost.url || dataPost.streamUrl || dataPost.data;
+                            }
+                        } catch (postErr) { }
+                    }
+
+                    if (finalUrl) {
+                        finalUrl = finalUrl.replace(/\\/g, ''); 
+                        setStreamUrl(finalUrl);
+                    } else {
+                        throw new Error("Stream not found");
+                    }
+                } catch (err) {
+                    setError("Gagal memuat video. Sumber tidak tersedia.");
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            useEffect(() => { fetchHomeData(); }, []);
+            useEffect(() => { if (view === 'browse') fetchBrowseData(); }, [view, browseFilter]);
+
+            // --- RENDER HELPERS ---
+            const DramaCard = ({ drama }) => (
+                <div 
+                    onClick={() => openDramaDetail(drama)}
+                    className="group relative cursor-pointer bg-[#1a1a1a] rounded-xl overflow-hidden shadow-lg border border-gray-800 hover:border-red-600/50 transition-all duration-300 hover:-translate-y-1"
+                >
+                    <div className="aspect-[3/4] overflow-hidden relative">
+                        <img 
+                            src={drama.image} 
+                            alt={drama.title}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                            loading="lazy"
+                            onError={(e) => { e.target.src = "https://placehold.co/300x450/222/FFF?text=No+Image"; }}
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent opacity-80" />
+                        <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-sm px-1.5 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 border border-white/10 text-yellow-400">
+                            <Star className="w-3 h-3 fill-current" /> {drama.rating}
+                        </div>
+                        <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/20 backdrop-blur-[1px]">
+                            <Play className="w-10 h-10 fill-white text-white drop-shadow-lg" />
+                        </div>
+                    </div>
+                    <div className="p-3">
+                        <h3 className="text-gray-100 font-semibold truncate text-sm leading-snug">{drama.title}</h3>
+                        <p className="text-xs text-gray-500 mt-1 truncate">{drama.category}</p>
+                    </div>
+                </div>
+            );
+
+            return (
+                <div ref={mainRef} className="min-h-screen bg-[#0f0f0f] text-gray-100 font-sans selection:bg-red-900 selection:text-white pb-10">
+                    {/* NAVBAR */}
+                    <nav className="fixed top-0 w-full z-50 bg-[#0f0f0f]/95 backdrop-blur-md border-b border-gray-800 shadow-lg">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                            <div className="flex items-center justify-between h-16 gap-4">
+                                <div className="flex items-center gap-2 cursor-pointer min-w-fit" onClick={() => { setView('home'); setSearchQuery(''); fetchHomeData(); }}>
+                                    <div className="bg-gradient-to-tr from-red-600 to-red-900 p-2 rounded-lg"><Film className="w-5 h-5 text-white" /></div>
+                                    <span className="text-xl font-bold text-white hidden sm:block">Mandarin<span className="text-red-500">Stream</span></span>
+                                </div>
+                                <div className="hidden md:flex items-center gap-6 text-sm font-medium">
+                                    <button onClick={() => setView('home')} className={`hover:text-red-500 transition ${view === 'home' ? 'text-red-500' : 'text-gray-300'}`}>Beranda</button>
+                                    <button onClick={() => setView('browse')} className={`hover:text-red-500 transition ${view === 'browse' ? 'text-red-500' : 'text-gray-300'}`}>Jelajah</button>
+                                </div>
+                                <div className="flex-1 max-w-lg relative z-50">
+                                    <form onSubmit={doSearch} className="relative">
+                                        <input type="text" value={searchQuery} onChange={handleSearchInput} placeholder="Cari drama..." className="w-full bg-[#1a1a1a] border border-gray-700 text-gray-200 rounded-full py-2 pl-4 pr-10 focus:outline-none focus:border-red-600 focus:ring-1 focus:ring-red-600 text-sm" />
+                                        <button type="submit" className="absolute right-3 top-2 text-gray-400 hover:text-white"><Search className="w-4 h-4" /></button>
+                                    </form>
+                                    {suggestions.length > 0 && (
+                                        <div className="absolute top-full left-0 w-full mt-2 bg-[#1a1a1a] border border-gray-700 rounded-xl shadow-xl overflow-hidden">
+                                            {suggestions.map((s, idx) => (
+                                                <div key={idx} onClick={() => { setSearchQuery(typeof s === 'string' ? s : s.word); setSuggestions([]); doSearch({preventDefault:()=>{}}); }} className="px-4 py-2 hover:bg-gray-800 cursor-pointer text-sm text-gray-300 flex items-center gap-2">
+                                                    <Search className="w-3 h-3 text-gray-500" /> {typeof s === 'string' ? s : s.word || s.title}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                                <div className="md:hidden">
+                                    <button onClick={() => setIsMenuOpen(!isMenuOpen)} className="text-gray-300">{isMenuOpen ? <X /> : <Menu />}</button>
+                                </div>
+                            </div>
+                        </div>
+                        {isMenuOpen && (
+                            <div className="md:hidden bg-[#111] border-b border-gray-800 p-4 space-y-3">
+                                <button onClick={() => {setView('home'); setIsMenuOpen(false)}} className="block w-full text-left text-gray-300">Beranda</button>
+                                <button onClick={() => {setView('browse'); setIsMenuOpen(false)}} className="block w-full text-left text-gray-300">Jelajah</button>
+                            </div>
+                        )}
+                    </nav>
+
+                    <main className="pt-24 pb-12 px-4 sm:px-6 max-w-7xl mx-auto min-h-screen">
+                        {loading && (
+                            <div className="flex flex-col items-center justify-center min-h-[50vh] text-red-500">
+                                <div className="w-12 h-12 border-4 border-red-600 border-t-transparent rounded-full animate-spin mb-4"></div>
+                                <p className="animate-pulse font-medium">Memproses...</p>
+                            </div>
+                        )}
+
+                        {error && !loading && (
+                            <div className="text-center py-10">
+                                <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-3" />
+                                <p className="text-gray-300 mb-4">{error}</p>
+                                <button onClick={() => window.location.reload()} className="bg-gray-800 px-4 py-2 rounded text-sm hover:bg-gray-700">Refresh Halaman</button>
+                            </div>
+                        )}
+
+                        {!loading && !error && view === 'home' && (
+                            <div className="space-y-12 animate-fade-in">
+                                <section>
+                                    <div className="flex items-center gap-2 mb-4"><Compass className="w-6 h-6 text-red-500" /><h2 className="text-xl font-bold">Rekomendasi Untukmu</h2></div>
+                                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">{homeData.forYou.slice(0, 6).map(drama => <DramaCard key={drama.id} drama={drama} />)}</div>
+                                </section>
+                                <section>
+                                    <div className="flex items-center gap-2 mb-4"><Flame className="w-6 h-6 text-orange-500" /><h2 className="text-xl font-bold">Peringkat Populer</h2></div>
+                                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">{homeData.rank.slice(0, 6).map(drama => <DramaCard key={drama.id} drama={drama} />)}</div>
+                                </section>
+                                <section>
+                                    <div className="flex items-center gap-2 mb-4"><Tv className="w-6 h-6 text-blue-500" /><h2 className="text-xl font-bold">Episode Terbaru</h2></div>
+                                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">{homeData.new.map(drama => <DramaCard key={drama.id} drama={drama} />)}</div>
+                                </section>
+                            </div>
+                        )}
+
+                        {!loading && !error && view === 'browse' && (
+                            <div className="animate-fade-in">
+                                <div className="flex flex-wrap items-center justify-between mb-6 gap-4">
+                                    <h2 className="text-2xl font-bold flex items-center gap-2"><Filter className="w-6 h-6 text-red-500" /> Jelajah Drama</h2>
+                                    <div className="flex gap-2">
+                                        <select className="bg-[#222] border border-gray-700 rounded px-3 py-1.5 text-sm" value={browseFilter.sort} onChange={(e) => setBrowseFilter({...browseFilter, sort: e.target.value})}>
+                                            <option value="1">Populer</option><option value="2">Terbaru</option><option value="3">Rating</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">{browseData.map(drama => <DramaCard key={drama.id} drama={drama} />)}</div>
+                                <div className="flex justify-center mt-8 gap-4">
+                                    <button disabled={browseFilter.page <= 1} onClick={() => setBrowseFilter(p => ({...p, page: p.page - 1}))} className="px-4 py-2 bg-[#222] rounded disabled:opacity-50 hover:bg-red-600 transition">Prev</button>
+                                    <span className="px-4 py-2 bg-black border border-gray-800 rounded">Hal {browseFilter.page}</span>
+                                    <button onClick={() => setBrowseFilter(p => ({...p, page: p.page + 1}))} className="px-4 py-2 bg-[#222] rounded hover:bg-red-600 transition">Next</button>
+                                </div>
+                            </div>
+                        )}
+
+                        {!loading && !error && view === 'searchResult' && (
+                            <div>
+                                <h2 className="text-2xl font-bold mb-6">Hasil Pencarian: "{searchQuery}"</h2>
+                                {searchResults.length === 0 ? <p className="text-gray-500">Tidak ada hasil.</p> : <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">{searchResults.map(drama => <DramaCard key={drama.id} drama={drama} />)}</div>}
+                            </div>
+                        )}
+
+                        {!loading && !error && view === 'detail' && selectedDrama && (
+                            <div className="animate-fade-in">
+                                <button onClick={() => setView('home')} className="mb-6 flex items-center gap-2 text-gray-400 hover:text-white"><ChevronLeft className="w-5 h-5" /> Kembali</button>
+                                <div className="grid md:grid-cols-[280px_1fr] gap-8">
+                                    <div className="relative rounded-xl overflow-hidden shadow-2xl border border-gray-800 aspect-[2/3] md:aspect-auto"><img src={selectedDrama.image} alt={selectedDrama.title} className="w-full h-full object-cover" /></div>
+                                    <div>
+                                        <h1 className="text-4xl font-bold text-white mb-2">{selectedDrama.title}</h1>
+                                        <div className="flex items-center gap-3 mb-6 text-sm text-gray-400">
+                                            <span className="bg-yellow-500/10 text-yellow-500 px-2 py-0.5 rounded border border-yellow-500/20 flex items-center gap-1"><Star className="w-3 h-3 fill-current" /> {selectedDrama.rating}</span>
+                                            <span className="bg-gray-800 px-2 py-0.5 rounded">{selectedDrama.category}</span>
+                                        </div>
+                                        <div className="mb-6"><h3 className="text-white font-semibold mb-2">Sinopsis</h3><p className="text-gray-400 text-sm leading-relaxed">{selectedDrama.synopsis}</p></div>
+                                        <h3 className="text-lg font-semibold mb-4 border-b border-gray-800 pb-2 flex items-center gap-2"><MonitorPlay className="w-5 h-5 text-red-500" /> Episode ({episodes.length})</h3>
+                                        {episodes.length > 0 ? (
+                                            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
+                                                {episodes.map((ep) => <button key={ep.id} onClick={() => playEpisode(ep)} className="bg-[#252525] hover:bg-red-600 hover:text-white text-gray-300 py-3 rounded text-sm transition border border-gray-800">{ep.title}</button>)}
+                                            </div>
+                                        ) : (
+                                            <div className="bg-red-900/10 border border-red-900/30 p-4 rounded text-center"><p className="text-gray-400 text-sm">Episode belum tersedia atau gagal dimuat.</p></div>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {!loading && !error && view === 'player' && currentEpisode && (
+                            <div className="animate-fade-in flex flex-col items-center">
+                                <div className="w-full max-w-5xl mb-4 flex justify-between items-center">
+                                    <button onClick={() => setView('detail')} className="flex items-center gap-2 text-gray-400 hover:text-white"><ChevronLeft className="w-5 h-5" /> List Episode</button>
+                                    <div className="text-right"><h2 className="text-white font-bold">{selectedDrama.title}</h2><p className="text-red-500 text-sm">{currentEpisode.title}</p></div>
+                                </div>
+                                <div className="w-full max-w-5xl aspect-video bg-black rounded-xl overflow-hidden shadow-2xl relative border border-gray-800">
+                                    {streamUrl ? <VideoPlayer url={streamUrl} poster={selectedDrama.image} title={`${selectedDrama.title} - ${currentEpisode.title}`} /> : <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-500"><AlertCircle className="w-10 h-10 mb-2" /><p>Gagal memuat stream. Coba episode lain.</p></div>}
+                                </div>
+                                <div className="w-full max-w-5xl mt-4 p-3 bg-[#111] rounded text-xs text-gray-500 font-mono"><p>Jika video tidak berputar atau hitam, klik tombol "Masalah Pemutaran?" yang muncul saat kursor diarahkan ke player.</p></div>
+                            </div>
+                        )}
+                    </main>
+
+                    <footer className="bg-[#0a0a0a] border-t border-gray-900 py-6 text-center text-gray-600 text-sm flex flex-col items-center gap-2">
+                        <p>&copy; 2024 MandarinStream. Powered by restxdb API.</p>
+                        <div className="flex items-center gap-2 text-xs text-gray-700"><ShieldCheck className="w-3 h-3" /><span>Connection: {connectionType} Mode</span></div>
+                    </footer>
+                </div>
+            );
+        }
+
+        const root = createRoot(document.getElementById('root'));
+        root.render(<CDramaApp />);
+    </script>
+</body>
+</html>
